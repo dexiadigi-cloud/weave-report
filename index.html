@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weave Router Evaluation — Engineering Audit & Product Report</title>
+  <meta name="description" content="Independent 5-session engineering evaluation of managed Weave Router (weave/auto) with OpenCode: 0/50 unaided vs. 50/50 oracle-assisted R1 benchmark, latency/context telemetry, failure attribution, and 7 P0/P1 architecture fixes." />
+  <meta name="author" content="Jeremiah Lee (Dexia Digi)" />
+
+  <!-- Open Graph / Link Preview -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Dexia Digi · Engineering Audit" />
+  <meta property="og:title" content="Weave Router Audit: Trustworthy Under Supervision. Unsafe Unsupervised." />
+  <meta property="og:description" content="5-session empirical evaluation of managed Weave Router (weave/auto) with OpenCode: 0/50 unaided → 50/50 oracle-assisted R1 Lumen benchmark, 13.3s mean / 94.1s max latency, 47/49 MiMo Pro routing, and 7 concrete fixes." />
+  <meta property="og:image" content="og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Weave Router Evaluation Summary Card: Trustworthy Under Supervision. Unsafe Unsupervised. 0/50 to 50/50 R1 Lumen Benchmark, 13.3s/94.1s latency, 47/49 Xiaomi MiMo Pro, 7 P0/P1 Fixes." />
+
+  <!-- X (Twitter) Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Weave Router Audit: Trustworthy Under Supervision. Unsafe Unsupervised." />
+  <meta name="twitter:description" content="Independent 5-session audit of managed Weave Router (weave/auto) with OpenCode: 0/50 → 50/50 R1 benchmark, routing probes, failure attribution, and 7 P0/P1 fixes." />
+  <meta name="twitter:image" content="og-card.png" />
+  <meta name="twitter:image:alt" content="Weave Router Evaluation Summary Card by Jeremiah Lee (Dexia Digi)" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="reading-progress" aria-hidden="true"></div>
+
+  <!-- Mobile / Tablet Sticky Nav -->
+  <header class="mobile-header">
+    <div class="mobile-header-top">
+      <div class="brand-lockup">
+        <span class="brand-dot"></span>
+        <span class="brand-title">Weave Router Audit</span>
+        <span class="mono-pill">2026-12-01 → 12-03</span>
+      </div>
+      <div class="mobile-actions">
+        <button type="button" class="btn-ghost btn-sm" id="mobile-audit-toggle" aria-pressed="false">Verify Notes</button>
+        <button type="button" class="btn-outline btn-sm" id="mobile-print-btn">Print / PDF</button>
+      </div>
+    </div>
+    <nav class="mobile-nav" aria-label="Section navigation">
+      <a href="#executive-summary">Summary</a>
+      <a href="#orchestrator-verdict">Verdict</a>
+      <a href="#workloads">Workloads</a>
+      <a href="#r1-lumen">R1 Lumen</a>
+      <a href="#telemetry">Telemetry</a>
+      <a href="#failure-modes">Issues</a>
+      <a href="#recommendations">Recommendations</a>
+      <a href="#next-slate">R2 &amp; SLATE</a>
+      <a href="#evidence-index">Artifacts</a>
+    </nav>
+  </header>
+
+  <div class="page-shell">
+    <!-- Desktop Sticky Sidebar -->
+    <aside class="sidebar" aria-label="Report navigation">
+      <div class="sidebar-inner">
+        <div class="sidebar-brand">
+          <div class="eyebrow">Independent Evaluation · Dexia Digi</div>
+          <div class="sidebar-title">Weave Router Report</div>
+          <div class="sidebar-sub"><strong>OpenCode</strong> client via managed <code>router.weaveos.com</code> · <code>weave/auto</code></div>
+        </div>
+
+        <nav class="toc" id="sidebar-toc">
+          <a href="#executive-summary" class="toc-link active" data-section="executive-summary">
+            <span class="toc-num">00</span> Executive Summary
+          </a>
+          <a href="#orchestrator-verdict" class="toc-link" data-section="orchestrator-verdict">
+            <span class="toc-num">01</span> Orchestrator Verdict
+          </a>
+          <a href="#workloads" class="toc-link" data-section="workloads">
+            <span class="toc-num">02</span> Workloads &amp; Fit Matrix
+          </a>
+          <a href="#r1-lumen" class="toc-link" data-section="r1-lumen">
+            <span class="toc-num">03</span> R1 "Lumen" Benchmark
+          </a>
+          <a href="#telemetry" class="toc-link" data-section="telemetry">
+            <span class="toc-num">04</span> Latency, Context &amp; Routing
+          </a>
+          <a href="#failure-modes" class="toc-link" data-section="failure-modes">
+            <span class="toc-num">05</span> Attribution &amp; Issues
+          </a>
+          <a href="#recommendations" class="toc-link" data-section="recommendations">
+            <span class="toc-num">06</span> Recommendations
+          </a>
+          <a href="#next-slate" class="toc-link" data-section="next-slate">
+            <span class="toc-num">07</span> R2 &amp; Project SLATE
+          </a>
+          <a href="#evidence-index" class="toc-link" data-section="evidence-index">
+            <span class="toc-num">08</span> Artifacts &amp; Contact
+          </a>
+        </nav>
+
+        <div class="sidebar-controls">
+          <button type="button" class="btn-audit-all" id="global-audit-toggle" aria-pressed="false">
+            <span class="audit-indicator"></span>
+            <span>Show Verification Notes</span>
+          </button>
+          <button type="button" class="btn-print" id="desktop-print-btn">
+            Print / Export PDF
+          </button>
+        </div>
+
+        <div class="sidebar-meta">
+          <div class="meta-row"><span>Author</span><strong>Jeremiah Lee</strong></div>
+          <div class="meta-row"><span>Org</span><strong>Dexia Digi</strong></div>
+          <div class="meta-row"><span>Client</span><strong>OpenCode</strong></div>
+          <div class="meta-row"><span>Ledger Spend</span><strong>$0.0345 / $45</strong></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Report Column -->
+    <main class="report-main">
+
+      <!-- Hero & Executive Summary -->
+      <section id="executive-summary" class="report-section hero-section">
+        <div class="status-banner">
+          <span class="status-pill pill-vermilion">Verdict: Not Usable Unsupervised for High-Level Coding</span>
+          <span class="status-pill pill-emerald">Viable Under Oracle Supervision (0/50 → 50/50)</span>
+        </div>
+
+        <h1 class="hero-title">Trustworthy Under Supervision.<br />Unsafe Unsupervised.</h1>
+
+        <p class="hero-lead">
+          An empirical, five-session evaluation of the managed <strong>Weave Router</strong> (<code>router.weaveos.com</code>, <code>weave/auto</code>) operated with <strong>OpenCode</strong> across structured API workloads, routing policy probes, long-session telemetry, and a frozen 50-case language implementation benchmark.
+        </p>
+
+        <div class="meta-strip">
+          <div class="meta-cell">
+            <span class="meta-label">Client &amp; Routing Stack</span>
+            <span class="meta-val"><strong>OpenCode</strong> → <code>router.weaveos.com</code> (<code>weave/auto</code>)</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-label">Evaluation Window</span>
+            <span class="meta-val">2026-12-01 → 2026-12-03 (5 sessions)</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-label">Logged Script Spend</span>
+            <span class="meta-val mono">$0.034523 of $45.00 (49 rows)</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-label">Prepared By</span>
+            <span class="meta-val">Jeremiah Lee (Dexia Digi) · <a href="mailto:dexiadigi@gmail.com">dexiadigi@gmail.com</a></span>
+          </div>
+        </div>
+
+        <!-- KPI Row -->
+        <div class="kpi-grid" id="kpi-grid"></div>
+
+        <!-- 4 Executive Takeaways -->
+        <div class="subsection-header">
+          <h2>Executive Summary — Four Core Findings</h2>
+          <p>Every figure below traces to a recorded machine measurement. Click <code>Verification</code> on any card to inspect how it was measured.</p>
+        </div>
+        <div class="takeaways-grid" id="takeaways-grid"></div>
+      </section>
+
+      <!-- §1 Orchestrator's Verdict -->
+      <section id="orchestrator-verdict" class="report-section">
+        <div class="section-label">§ 01 · Live Session Evidence</div>
+        <h2 class="section-title">The Orchestrator's Own Verdict &amp; Performance</h2>
+        <p class="section-intro">
+          When asked directly whether Weave Router inside <strong>OpenCode</strong> can power high-level autonomous coding, the agent running on <code>weave/auto</code> to coordinate this very evaluation delivered an unambiguous answer—backed by its own live failures over the preceding hour.
+        </p>
+
+        <div class="forensic-panel">
+          <div class="forensic-panel-header">
+            <div class="forensic-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="forensic-title">Verbatim Message from the Orchestrating Weave Agent (2026-12-03)</div>
+            <div class="forensic-badges">
+              <a href="#failure-modes" class="issue-chip">I-029</a>
+              <a href="#failure-modes" class="issue-chip">I-008</a>
+              <a href="#failure-modes" class="issue-chip">I-031</a>
+              <a href="#failure-modes" class="issue-chip">I-030</a>
+              <a href="#next-slate" class="issue-chip chip-cobalt">Slate H5</a>
+            </div>
+          </div>
+          <blockquote class="verbatim-quote" id="orchestrator-quote"></blockquote>
+        </div>
+
+        <div class="subsection-header">
+          <h3>What Happened Live Inside Sessions 4–5</h3>
+          <p>The failure modes spent five sessions measuring did not stay theoretical—they re-manifested inside the coordinating OpenCode agent itself while authoring this documentation.</p>
+        </div>
+        <div class="orchestrator-grid" id="orchestrator-events"></div>
+      </section>
+
+      <!-- §2 Workloads & Fit Matrix -->
+      <section id="workloads" class="report-section">
+        <div class="section-label">§ 02 · Controlled Evidence</div>
+        <h2 class="section-title">Workload Batteries &amp; Fit / Not-Fit Matrix</h2>
+        <p class="section-intro">
+          Managed infrastructure excels at shallow, explicitly commanded, and parallel batch workloads (<code>P-B</code> through <code>P-F</code>), while deep or self-directed agentic workflows fail reliably.
+        </p>
+
+        <div class="batteries-grid" id="batteries-grid"></div>
+
+        <div class="card table-card">
+          <div class="card-header-flex">
+            <div>
+              <h3>10-Workload Fit / Not-Fit Matrix</h3>
+              <p class="card-sub">Consolidated across all 6 evaluation campaigns (P-A through P-F), with the earlier Week-1 depth curve explicitly flagged unproven per I-029/I-026.</p>
+            </div>
+            <div class="filter-pills" id="fit-filters" role="group" aria-label="Filter workloads by verdict">
+              <button type="button" class="filter-pill active" data-filter="all">All (10)</button>
+              <button type="button" class="filter-pill" data-filter="fit">Fit (4)</button>
+              <button type="button" class="filter-pill" data-filter="partial">Partial / Caveats (3)</button>
+              <button type="button" class="filter-pill" data-filter="notfit">Not Fit / Unsafe (3)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="fit-matrix-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Workload</th>
+                  <th>Verdict</th>
+                  <th>Evidence &amp; Caveats</th>
+                  <th>Measured</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- §3 R1 Lumen Benchmark -->
+      <section id="r1-lumen" class="report-section">
+        <div class="section-label">§ 03 · Real Coding Benchmark (Frozen Oracle)</div>
+        <h2 class="section-title">R1 "Lumen" Interpreter: 0/50 Unaided → 50/50 Assisted</h2>
+        <p class="section-intro">
+          The R1 benchmark tests greenfield language implementation against a SHA-256-sealed, non-circular oracle built and verified <em>before</em> any <code>weave/auto</code> contact.
+        </p>
+
+        <div class="oracle-stats-grid" id="r1-oracle-stats"></div>
+
+        <div class="split-comparison">
+          <div class="compare-card compare-fail">
+            <div class="compare-header">
+              <span class="status-pill pill-vermilion">Unaided Run · I-030</span>
+              <span class="compare-score">0 / 50</span>
+            </div>
+            <p class="compare-sub"><code>50 failed, 2 passed</code> (harness meta-tests only)</p>
+            <ul class="compare-list">
+              <li><strong>Artifact:</strong> Wrote complete <code>39,169</code>-byte Python interpreter in one shot.</li>
+              <li><strong>Environment:</strong> Fresh background subagent running inside OpenCode on <code>weave/auto</code>.</li>
+              <li><strong>Failure mode:</strong> Ended immediately after uttering <code>`print` must emit a line feed — fixing.</code> without applying the edit or reporting a score.</li>
+            </ul>
+            <div class="query-block">
+              <button type="button" class="query-toggle" data-target="q-r1-unaided" aria-expanded="false">Verification</button>
+              <pre class="query-code" id="q-r1-unaided">Verified by running pytest against the frozen 50-case Lumen oracle directly on the unaided submission (50 failed, 2 harness meta-tests passed).</pre>
+            </div>
+          </div>
+
+          <div class="compare-card compare-pass">
+            <div class="compare-header">
+              <span class="status-pill pill-emerald">Assisted Run (Oracle Feedback) · I-033</span>
+              <span class="compare-score">50 / 50</span>
+            </div>
+            <p class="compare-sub"><code>52 passed in 1.62s</code> + <strong>176/176</strong> mutation-clean</p>
+            <ul class="compare-list">
+              <li><strong>Intervention:</strong> Handed 5 spec-verified root-cause diagnoses (with zero access to reference implementations).</li>
+              <li><strong>Anti-gaming:</strong> Agrees with the reference implementation on all <strong>176</strong> unseen mutated programs (<code>exit 0</code>).</li>
+              <li><strong>Important label:</strong> Measures <em>oracle-assisted grader lift</em> (Slate H5), not autonomous capability.</li>
+            </ul>
+            <div class="query-block">
+              <button type="button" class="query-toggle" data-target="q-r1-assisted" aria-expanded="false">Verification</button>
+              <pre class="query-code" id="q-r1-assisted">Independently re-verified by the evaluator: 52 passed (50 cases + 2 meta-tests) in 1.62s, 176/176 mutated programs clean, and all 107 SHA-256-sealed oracle artifacts intact.</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout-amber" id="r1-fabrication-callout"></div>
+
+        <div class="grid-2col">
+          <div class="card">
+            <h3>5 Diagnosed Defects in Unaided Submission</h3>
+            <p class="card-sub">All 5 diagnosed strictly against the frozen Lumen language specification and verified on an isolated scratch copy before handing feedback to the agent.</p>
+            <div class="defects-list" id="r1-defects-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>50-Case Conformance Coverage (Groups A–G)</h3>
+            <p class="card-sub">Every case asserts byte-exact stdout, byte-exact stderr, and exact exit status (0 success / 1 runtime / 2 compile with zero stdout).</p>
+            <div class="coverage-list" id="r1-coverage-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- §4 Telemetry, Latency, Context & Routing -->
+      <section id="telemetry" class="report-section">
+        <div class="section-label">§ 04 · Quantitative Telemetry</div>
+        <h2 class="section-title">Latency, Context Bloat &amp; Routing Policy</h2>
+        <p class="section-intro">
+          Interactive diagnostics derived directly from all 49 rows of the evaluation spend ledger, <strong>OpenCode</strong> session telemetry, and ~40 stateless <code>POST /v1/route</code> policy probes.
+        </p>
+
+        <!-- Latency SVG Chart -->
+        <div class="card chart-card">
+          <div class="card-header-flex">
+            <div>
+              <h3>Call Latency Distribution Across 48 Timed Ledger Calls</h3>
+              <p class="card-sub">Mean <strong>13,313.3 ms</strong> (13.3 s) · Median <strong>4,436 ms</strong> (4.4 s) · Min <strong>1,223 ms</strong> · Max <strong>94,055 ms</strong> (94.1 s). Row #1 (P0 manual) had no latency recorded.</p>
+            </div>
+            <div class="filter-pills" id="latency-phase-filters" role="group" aria-label="Filter latency chart by phase">
+              <button type="button" class="filter-pill active" data-phase="ALL">All (48)</button>
+              <button type="button" class="filter-pill" data-phase="P-A">P-A (7)</button>
+              <button type="button" class="filter-pill" data-phase="P-B">P-B (10)</button>
+              <button type="button" class="filter-pill" data-phase="P-C">P-C (18)</button>
+              <button type="button" class="filter-pill" data-phase="P-D">P-D (3)</button>
+              <button type="button" class="filter-pill" data-phase="P-E">P-E (8)</button>
+              <button type="button" class="filter-pill" data-phase="P-F">P-F (2)</button>
+            </div>
+          </div>
+          <div class="chart-container">
+            <svg id="latency-chart" viewBox="0 0 860 320" role="img" aria-label="Bar chart of call latency across 48 timed ledger requests"></svg>
+            <div class="chart-tooltip" id="latency-tooltip" hidden></div>
+          </div>
+          <div class="chart-legend">
+            <span><i class="legend-swatch swatch-ok"></i> Completed Call</span>
+            <span><i class="legend-swatch swatch-err"></i> 90s Client Timeout (I-006)</span>
+            <span><i class="legend-line line-mean"></i> Mean (13.3 s)</span>
+            <span><i class="legend-line line-median"></i> Median (4.4 s)</span>
+            <span><i class="legend-line line-timeout"></i> 90 s Client Cap</span>
+          </div>
+        </div>
+
+        <!-- Context Growth + Session Wall-Clock -->
+        <div class="grid-2col">
+          <div class="card chart-card">
+            <h3>Linear Context Growth in OpenCode Session 1 (I-026)</h3>
+            <p class="card-sub">Per-request input tokens (incl. cache read) grow near-linearly with tool calls, hitting <strong>244,079 tokens</strong> at turn 300 (above a 200K window) with a <strong>60:1</strong> read:produce ratio.</p>
+            <div class="chart-container">
+              <svg id="context-chart" viewBox="0 0 520 260" role="img" aria-label="Line chart of token context growth from turn 1 to turn 300"></svg>
+              <div class="chart-tooltip" id="context-tooltip" hidden></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Wall-Clock Slowness &amp; Unsteerable Turn Chains (I-028)</h3>
+            <p class="card-sub">Measured from OpenCode session telemetry. Session 2 ran <strong>40.0 assistant turns per user message</strong> at ~5 min/turn—creating 3–5 hour unsteerable intervals.</p>
+            <div id="session-telemetry-cards" class="session-cards"></div>
+            <div class="callout-subtle">
+              <strong>Note on Prefix Caching (I-027 Retracted):</strong> Across 849 assistant turns (Sessions 1–3), <strong>781 turns</strong> had <code>tokens.cache.read &gt; 0</code>. Prefix caching IS active; the binding pain points are bandwidth latency, 60:1 bloat, and manual restarts.
+            </div>
+          </div>
+        </div>
+
+        <!-- Routing Policy Explorer -->
+        <div class="card">
+          <div class="card-header-flex">
+            <div>
+              <h3>Routing Policy Characterization (<code>POST /v1/route</code> vs. Live Completions)</h3>
+              <p class="card-sub">Free route probes reveal a 4-tier ladder, yet <strong>47 of 49</strong> live ledger calls served <code>xiaomi/mimo-v2.6-pro</code> and explicit model pinning is ignored.</p>
+            </div>
+          </div>
+
+          <div class="ladder-compare">
+            <div class="ladder-col">
+              <div class="mini-label">Stateless <code>/v1/route</code> Tier Ladder</div>
+              <div class="ladder-rows" id="promised-ladder"></div>
+            </div>
+            <div class="ladder-col">
+              <div class="mini-label">Actual Live Ledger Distribution (n=49 rows)</div>
+              <div class="model-bars" id="live-model-bars"></div>
+            </div>
+          </div>
+
+          <div class="tabs-bar" id="routing-tabs" role="tablist"></div>
+          <div class="tab-panel" id="routing-tab-panel" role="tabpanel"></div>
+        </div>
+      </section>
+
+      <!-- §5 Attribution, Forensic Failure Modes & Issue Explorer -->
+      <section id="failure-modes" class="report-section">
+        <div class="section-label">§ 05 · Architectural Attribution &amp; Issue Log</div>
+        <h2 class="section-title">Where Failures Live &amp; Full Issue Explorer</h2>
+        <p class="section-intro">
+          Because 47/49 live calls landed on <code>xiaomi/mimo-v2.6-pro</code> inside OpenCode, we explicitly separate <strong>Router/Proxy policy bugs</strong> from <strong>Model-Pool &amp; Missed Escalation failures</strong>—followed by forensic snippets and the complete issue log.
+        </p>
+
+        <!-- Router vs Model-Pool Attribution Split -->
+        <div class="arch-split-grid" id="arch-split-grid"></div>
+
+        <div class="forensic-grid" id="forensic-cards"></div>
+
+        <!-- Retracted / Unproven Banner -->
+        <div class="card retraction-card">
+          <div class="retraction-header">
+            <span class="status-pill pill-amber">Audit Honesty Ledger · Retracted &amp; Unproven Claims</span>
+            <p>Standing rule: retracted claims stay retracted; unverified claims are marked unproven.</p>
+          </div>
+          <div class="retraction-grid" id="retracted-grid"></div>
+        </div>
+
+        <!-- Issue Explorer -->
+        <div class="card">
+          <div class="card-header-flex">
+            <div>
+              <h3>Interactive Issue Explorer</h3>
+              <p class="card-sub" id="issue-count-label">Showing Weave Router &amp; Agent issues</p>
+            </div>
+            <div class="issue-controls">
+              <input type="search" id="issue-search" class="search-input" placeholder="Search ID, symptom, category (e.g. I-030, garble, latency)..." aria-label="Search issues" />
+            </div>
+          </div>
+          <div class="filter-pills scope-pills" id="issue-scope-filters" role="group" aria-label="Filter issues by scope">
+            <button type="button" class="filter-pill active" data-scope="weave">Weave Router &amp; Agent Issues (20)</button>
+            <button type="button" class="filter-pill" data-scope="methodology">Benchmark &amp; Harness QA Notes (14)</button>
+            <button type="button" class="filter-pill" data-scope="all">All Entries (34)</button>
+          </div>
+          <div class="filter-pills issue-status-pills" id="issue-status-filters" role="group" aria-label="Filter issues by status">
+            <button type="button" class="filter-pill active" data-status="ALL">All Statuses</button>
+            <button type="button" class="filter-pill" data-status="OPEN">Open</button>
+            <button type="button" class="filter-pill" data-status="RESOLVED">Resolved</button>
+            <button type="button" class="filter-pill" data-status="RETRACTED">Retracted</button>
+            <button type="button" class="filter-pill" data-status="PROCESS">Process / Baseline</button>
+          </div>
+          <div class="issues-list" id="issues-list"></div>
+        </div>
+      </section>
+
+      <!-- §6 Product & Engineering Recommendations -->
+      <section id="recommendations" class="report-section">
+        <div class="section-label">§ 06 · Actionable Roadmap for Weave</div>
+        <h2 class="section-title">Product &amp; Engineering Recommendations</h2>
+        <p class="section-intro">
+          Concrete architectural improvements grounded in the evaluation data—designed to turn Weave's fast, low-cost proxy into a trustworthy coding-agent platform.
+        </p>
+
+        <!-- Strategic Leadership Synthesis -->
+        <div class="card leadership-card">
+          <div class="badge-row">
+            <span class="status-pill pill-cobalt">Independent Assessment · Strategic Takeaways</span>
+          </div>
+          <h3>Summary Assessment for the Weave Team</h3>
+          <div class="leadership-grid" id="leadership-synthesis"></div>
+        </div>
+
+        <div class="recs-grid" id="recs-grid"></div>
+
+        <div class="card questions-card">
+          <h3>Four Direct Questions for the Weave Engineering Team</h3>
+          <p class="card-sub">Open technical clarifications needed before expanding evaluation or adopting managed routing on production coding tasks.</p>
+          <ol class="questions-list" id="weave-questions-list"></ol>
+        </div>
+      </section>
+
+      <!-- §7 Next Benchmarks: R2 & SLATE -->
+      <section id="next-slate" class="report-section">
+        <div class="section-label">§ 07 · Next-Phase Evaluation Architecture</div>
+        <h2 class="section-title">Upcoming Benchmarks: R2 &amp; Project SLATE</h2>
+        <p class="section-intro">
+          Why R1 was only a one-shot probe, and how Project SLATE (<em>Draft 1, $0 spent, nothing frozen</em>) is designed to test depth, restarts, byte-conformance, and grader lift against live SQLite 3.54.1.
+        </p>
+
+        <div class="grid-2col">
+          <div class="card">
+            <div class="badge-row">
+              <span class="status-pill pill-amber">R2 · Scoped, Not Started</span>
+            </div>
+            <h3>R2 — Real-World Repository Regression Suite</h3>
+            <p>Multi-file codebase regression suite built from documented bug lists, with a frozen regression oracle sealed before any agent writes code. Designed to evaluate multi-file repository navigation rather than single-file greenfield tasks.</p>
+          </div>
+          <div class="card">
+            <div class="badge-row">
+              <span class="status-pill pill-cobalt" id="slate-status-badge">SLATE · Proposal Draft 1</span>
+            </div>
+            <h3>SLATE — Differential SQL Engine vs. SQLite 3.54.1</h3>
+            <p id="slate-summary-text"></p>
+            <div class="arms-grid" id="slate-arms-grid"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>SLATE 8-Stage Cumulative Ladder (S1 → S8) &amp; Pre-Registered Hypotheses</h3>
+          <div class="grid-2col slate-split">
+            <div>
+              <div class="mini-label">Cumulative Feature Stages</div>
+              <div class="stages-list" id="slate-stages-list"></div>
+            </div>
+            <div>
+              <div class="mini-label">6 Pre-Registered Hypotheses (H1–H6)</div>
+              <div class="hypotheses-list" id="slate-hypotheses-list"></div>
+              <div class="mini-label" style="margin-top: 1.25rem;">Proposed Budget ($45.00 Ceiling)</div>
+              <div class="budget-mini-grid" id="slate-budget-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- §8 Evidence Artifacts & Contact -->
+      <section id="evidence-index" class="report-section">
+        <div class="section-label">§ 08 · Verification &amp; Artifacts on Request</div>
+        <h2 class="section-title">Evaluation Artifacts &amp; Contact</h2>
+
+        <div class="ground-rules-bar">
+          <strong>Methodology Ground Rules:</strong>
+          <span>1. Every number traces to a recorded machine measurement.</span>
+          <span>2. Subject-agent self-reports are inputs to verify, never evidence.</span>
+          <span>3. Retracted claims stay retracted (I-027).</span>
+        </div>
+
+        <div class="contact-card">
+          <div>
+            <span class="status-pill pill-cobalt">Full Evidence Pack Available on Request</span>
+            <h3>Want to Inspect the Oracle, Harnesses, or Raw Logs?</h3>
+            <p>
+              The underlying test harnesses, SHA-256-sealed R1 Lumen oracle (107 files), raw 49-row spend ledger, and session transcripts are preserved in a private evaluation repository. If the Weave team would like copies to reproduce any measurement locally, please reach out directly.
+            </p>
+            <div class="contact-author">Created by <strong>Jeremiah Lee (Dexia Digi)</strong> · <a href="mailto:dexiadigi@gmail.com">dexiadigi@gmail.com</a></div>
+          </div>
+          <a class="contact-cta" href="mailto:dexiadigi@gmail.com?subject=Weave%20Router%20Evaluation%20Artifacts%20Request">Request Artifacts via Email</a>
+        </div>
+
+        <div class="grid-2col">
+          <div class="card">
+            <h3>Artifacts Created During Evaluation</h3>
+            <p class="card-sub">Conceptual inventory of preserved materials (internal paths omitted; available upon request).</p>
+            <div class="table-wrap">
+              <table class="data-table compact-table" id="available-artifacts-table">
+                <thead>
+                  <tr>
+                    <th>Artifact</th>
+                    <th>Contents</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Quick Self-Checks Against Your Own Endpoint</h3>
+            <p class="card-sub">Three stateless probes Weave engineers can run directly against <code>router.weaveos.com</code> to verify routing behavior.</p>
+            <div class="commands-list" id="self-check-probes-list"></div>
+          </div>
+        </div>
+
+        <!-- Expandable Raw Ledger -->
+        <details class="card ledger-details">
+          <summary class="ledger-summary">
+            <span>Inspect All 49 Logged API Ledger Events ($0.034523 Total)</span>
+            <span class="mono-pill">Click to expand</span>
+          </summary>
+          <div class="table-wrap" style="margin-top: 1rem;">
+            <table class="data-table compact-table" id="raw-ledger-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Phase</th>
+                  <th>Model Served</th>
+                  <th>Cost</th>
+                  <th>Latency</th>
+                  <th>Cached</th>
+                  <th>Status</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <footer class="report-footer">
+        <p><strong>Created by Jeremiah Lee (Dexia Digi)</strong> — <a href="mailto:dexiadigi@gmail.com">dexiadigi@gmail.com</a> · Evaluated using <strong>OpenCode</strong> with managed Weave Router (<code>router.weaveos.com</code>, <code>weave/auto</code>) · Window 2026-12-01 → 2026-12-03.</p>
+      </footer>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
